@@ -59,7 +59,7 @@ export function createServer({ pm, store, webDistPath, getSnapshot, requestRebui
   }
 
   httpServer.on("upgrade", (req: IncomingMessage, socket, head) => {
-    if (req.url !== "/ws") {
+    if (req.url !== "/ws" || !isLocalRequest(req)) {
       socket.destroy();
       return;
     }
@@ -247,8 +247,8 @@ async function handleAgentApi(
   changed: () => void,
   rebuild: () => void,
 ) {
-  if (!isLoopback(req.socket.remoteAddress)) {
-    json(res, 403, { error: "The agent API only accepts connections from this machine" });
+  if (!isLocalRequest(req)) {
+    json(res, 403, { error: "The agent API only accepts requests from this machine" });
     return;
   }
 
@@ -471,4 +471,13 @@ function portRange(value: unknown): [number, number] | undefined {
 
 function isLoopback(address: string | undefined): boolean {
   return address === "::1" || address === "127.0.0.1" || address?.startsWith("::ffff:127.") === true;
+}
+
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+
+/** This machine, addressed by a loopback name (which defeats DNS rebinding),
+ *  and either not a browser or a page served from that same address. */
+export function isLocalRequest(req: IncomingMessage): boolean {
+  const { host = "", origin } = req.headers;
+  return isLoopback(req.socket.remoteAddress) && LOCAL_HOST.test(host) && (origin === undefined || origin === `http://${host}`);
 }

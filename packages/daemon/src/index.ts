@@ -103,7 +103,7 @@ watchConfig(
   (err) => console.error("[devhub] Config reload failed, keeping previous config:", err.message),
 );
 
-httpServer.listen(PORT, () => console.log(`[devhub] listening on http://localhost:${PORT}`));
+httpServer.listen(PORT, "127.0.0.1", () => console.log(`[devhub] listening on http://localhost:${PORT}`));
 
 // ------------------------------------------------------------------ tick
 

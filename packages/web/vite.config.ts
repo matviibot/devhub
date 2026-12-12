@@ -8,14 +8,14 @@ export default defineConfig({
   server: {
     proxy: {
       "/ws": {
-        target: `ws://localhost:${daemonPort}`,
+        target: `ws://127.0.0.1:${daemonPort}`,
         ws: true,
       },
       // Project artwork and the agent/resource endpoints are served by the
       // daemon. Keep development on the same-origin contract as production
       // so images do not silently fall back to initials under Vite.
       "/api": {
-        target: `http://localhost:${daemonPort}`,
+        target: `http://127.0.0.1:${daemonPort}`,
       },
     },
   },
