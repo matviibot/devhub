@@ -81,6 +81,27 @@ export async function cwdsForPids(pids: number[]): Promise<Map<number, string>> 
   return map;
 }
 
+/** Coding agents and the helpers they spawn directly (MCP servers) listen on
+ *  private ports from inside checkouts; they are not project services. A dev
+ *  server an agent starts runs under a shell, so it stays visible. */
+export function agentProcessIds(ps: string): Set<number> {
+  const rows = ps.split("\n").flatMap((line) => {
+    const m = /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(line);
+    return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), agent: /(^|\/)(claude|codex)$/.test(m[3].trim()) }] : [];
+  });
+  const agents = new Set(rows.filter((r) => r.agent).map((r) => r.pid));
+  return new Set(rows.filter((r) => r.agent || agents.has(r.ppid)).map((r) => r.pid));
+}
+
+async function agentPids(): Promise<Set<number>> {
+  try {
+    const { stdout } = await execFileAsync("ps", ["-A", "-o", "pid=,ppid=,comm="], EXEC_OPTS);
+    return agentProcessIds(stdout);
+  } catch {
+    return new Set();
+  }
+}
+
 /** Every listening socket, grouped by the process that owns it, with that
  *  process's working directory resolved. This is the raw observation the
  *  whole model is built on — nothing here is matched against config yet. */
@@ -94,12 +115,12 @@ export interface ObservedProcess {
 export async function observeProcesses(sockets: ListeningSocket[]): Promise<ObservedProcess[]> {
   if (sockets.length === 0) return [];
   const pids = [...new Set(sockets.map((s) => s.pid))];
-  const cwds = await cwdsForPids(pids);
+  const [cwds, agents] = await Promise.all([cwdsForPids(pids), agentPids()]);
 
   const byPid = new Map<number, ObservedProcess>();
   for (const s of sockets) {
     const cwd = cwds.get(s.pid);
-    if (!cwd) continue;
+    if (!cwd || agents.has(s.pid)) continue;
     const existing = byPid.get(s.pid);
     if (existing) {
       if (!existing.ports.includes(s.port)) existing.ports.push(s.port);
